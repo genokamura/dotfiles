@@ -5,7 +5,7 @@
 return {
   -- Mason: manage LSP servers / formatters / linters.
   {
-    "williamboman/mason.nvim",
+    "mason-org/mason.nvim",
     build = ":MasonUpdate",
     cmd = { "Mason", "MasonInstall", "MasonUpdate", "MasonLog" },
     opts = { ui = { border = "rounded" } },
@@ -17,8 +17,8 @@ return {
     "neovim/nvim-lspconfig",
     event = { "BufReadPre", "BufNewFile" },
     dependencies = {
-      { "williamboman/mason.nvim", opts = {} },
-      "williamboman/mason-lspconfig.nvim",
+      { "mason-org/mason.nvim", opts = {} },
+      "mason-org/mason-lspconfig.nvim",
       "saghen/blink.cmp",
     },
     config = function()
@@ -111,7 +111,7 @@ return {
     keys = {
       {
         "<leader>cf",
-        function() require("conform").format({ async = true, lsp_fallback = true }) end,
+        function() require("conform").format({ async = true, lsp_format = "fallback" }) end,
         mode = { "n", "v" },
         desc = "Format buffer",
       },
@@ -119,7 +119,7 @@ return {
     opts = {
       formatters_by_ft = {
         lua = { "stylua" },
-        python = { "ruff_format", "black" },
+        python = { "ruff_format", "black", stop_after_first = true },
         javascript = { "prettierd", "prettier", stop_after_first = true },
         typescript = { "prettierd", "prettier", stop_after_first = true },
         typescriptreact = { "prettierd", "prettier", stop_after_first = true },
@@ -135,7 +135,7 @@ return {
         if vim.g.disable_autoformat or vim.b[bufnr].disable_autoformat then
           return
         end
-        return { timeout_ms = 1000, lsp_fallback = true }
+        return { timeout_ms = 1000, lsp_format = "fallback" }
       end,
     },
     init = function()

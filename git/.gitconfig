@@ -1,8 +1,9 @@
 # .gitconfig  --  global git configuration
-# NOTE: set your identity locally so it isn't committed to the dotfiles repo:
-#   git config --global user.name  "Your Name"
-#   git config --global user.email "you@example.com"
-# Or drop them in ~/.gitconfig.local (sourced at the bottom via [include]).
+# NOTE: ~/.gitconfig is a symlink to this file, so `git config --global` writes
+# into the dotfiles repo. Keep identity and machine-specific values in
+# ~/.gitconfig.local (sourced at the bottom via [include]):
+#   git config --file ~/.gitconfig.local user.name  "Your Name"
+#   git config --file ~/.gitconfig.local user.email "you@example.com"
 
 [init]
 	defaultBranch = main
@@ -11,7 +12,7 @@
 	editor = nvim
 	excludesfile = ~/.gitignore_global
 	autocrlf = input          ; keep LF in the repo even on WSL/Windows mounts
-	pager = delta             ; falls back gracefully if delta is absent
+	pager = delta             ; package git-delta, installed by install.sh
 
 [column]
 	ui = auto

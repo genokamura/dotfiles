@@ -13,10 +13,10 @@ export WIN_HOME="$(wslpath "$(cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -
 # Open files / URLs in the Windows default app.
 if command -v wslview >/dev/null 2>&1; then
   alias open='wslview'
+  export BROWSER='wslview'
 elif command -v explorer.exe >/dev/null 2>&1; then
   open() { explorer.exe "$(wslpath -w "${1:-.}" 2>/dev/null || echo "$1")"; }
 fi
-export BROWSER='wslview'
 
 # Clipboard: prefer win32yank, fall back to clip.exe / PowerShell.
 # `cb`  : copy stdin   (e.g. `echo hi | cb`)

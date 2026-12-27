@@ -34,6 +34,13 @@ die()   { err "$*"; exit 1; }
 
 have()  { command -v "$1" >/dev/null 2>&1; }
 
+# at_least <command> <version>: installed, and not older than <version>
+at_least() {
+  have "$1" || return 1
+  local cur; cur="$("$1" --version 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+)+' | head -n1 || true)"
+  [ -n "$cur" ] && [ "$(printf '%s\n' "$2" "$cur" | sort -V | head -n1)" = "$2" ]
+}
+
 # --- platform detection ------------------------------------------------------
 IS_WSL=0
 if grep -qiE "(microsoft|wsl)" /proc/version 2>/dev/null; then
@@ -67,7 +74,7 @@ clone_or_update() {
 apt_packages() {
   if ! have apt-get; then
     warn "apt-get not found; skipping system package install"
-    warn "Install manually: git curl zsh tmux ripgrep fd-find fzf unzip build-essential"
+    warn "Install manually: git curl zsh tmux ripgrep fd-find fzf unzip build-essential git-delta tree-sitter-cli"
     return 0
   fi
   info "Installing system packages (sudo may prompt for your password)"
@@ -82,6 +89,13 @@ apt_packages() {
   sudo apt-get install -y -qq "${pkgs[@]}" >/dev/null
   ok "System packages installed"
 
+  # git/.gitconfig uses delta as the pager; older releases do not package it.
+  if ! have delta; then
+    sudo apt-get install -y -qq git-delta >/dev/null \
+      && ok "git-delta installed" \
+      || warn "git-delta was not installed; until it is, override core.pager and interactive.diffFilter in ~/.gitconfig.local"
+  fi
+
   # Ubuntu ships ripgrep's fd as 'fdfind'; make a friendly 'fd' shim.
   if have fdfind && ! have fd; then
     mkdir -p "$HOME/.local/bin"
@@ -91,7 +105,7 @@ apt_packages() {
 }
 
 install_neovim() {
-  if have nvim; then
+  if at_least nvim 0.12.0; then
     local v; v="$(nvim --version | head -n1)"
     ok "Neovim already installed ($v)"
     return 0
@@ -105,11 +119,46 @@ install_neovim() {
   esac
   local url="https://github.com/neovim/neovim/releases/latest/download/nvim-${triple}.tar.gz"
   local dest="$HOME/.local/share/nvim-release"
-  mkdir -p "$dest" "$HOME/.local/bin"
-  curl -fsSL "$url" | tar -xz -C "$dest" --strip-components=1 \
-    || { warn "Release download failed; falling back to apt"; sudo apt-get install -y -qq neovim >/dev/null; return 0; }
+  mkdir -p "$HOME/.local/bin" "$(dirname "$dest")"
+  # Unpack next to the target, so that a failed download keeps the current version
+  # and files of the old runtime do not mix with the new one.
+  rm -rf "$dest.new" && mkdir "$dest.new"
+  if ! curl -fsSL "$url" | tar -xz -C "$dest.new" --strip-components=1; then
+    rm -rf "$dest.new"
+    if ! have nvim; then
+      warn "Release download failed; falling back to apt"
+      sudo apt-get install -y -qq neovim >/dev/null || warn "apt could not install Neovim"
+    fi
+    at_least nvim 0.12.0 || warn "This config needs Neovim >= 0.12; run install.sh again when the download works"
+    return 0
+  fi
+  rm -rf "$dest" && mv "$dest.new" "$dest"
   ln -sf "$dest/bin/nvim" "$HOME/.local/bin/nvim"
   ok "Neovim installed to ~/.local/bin/nvim"
+}
+
+install_tree_sitter() {
+  # nvim-treesitter compiles its parsers with this CLI.
+  if at_least tree-sitter 0.26.1; then
+    ok "tree-sitter CLI already installed"
+    return 0
+  fi
+  info "Installing the tree-sitter CLI"
+  local asset
+  case "$ARCH" in
+    x86_64|amd64) asset="tree-sitter-linux-x64.gz" ;;
+    aarch64|arm64) asset="tree-sitter-linux-arm64.gz" ;;
+    *) warn "No tree-sitter CLI for '$ARCH'; Neovim cannot install parsers"; return 0 ;;
+  esac
+  local tmp; tmp="$(mktemp)"
+  mkdir -p "$HOME/.local/bin"
+  if curl -fsSL "https://github.com/tree-sitter/tree-sitter/releases/latest/download/$asset" | gunzip > "$tmp"; then
+    install -m755 "$tmp" "$HOME/.local/bin/tree-sitter"
+    ok "tree-sitter CLI installed"
+  else
+    warn "tree-sitter CLI download failed; Neovim cannot install parsers"
+  fi
+  rm -f "$tmp"
 }
 
 install_node() {
@@ -303,8 +352,12 @@ main() {
     clone_or_update
   fi
 
+  # Tools from an earlier run live here; without it they would be downloaded again.
+  export PATH="$HOME/.local/bin:$PATH"
+
   apt_packages
   install_neovim
+  install_tree_sitter
   install_node
   install_starship
   install_zsh_plugins

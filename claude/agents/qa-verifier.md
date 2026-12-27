@@ -3,6 +3,7 @@ name: qa-verifier
 description: スクラムチームの QA 担当エージェント。/sprint-run のオーケストレーターが、レビュー通過後のタスク/PBI に対して検証ゲートと受入基準を実行検証させるときに使用する。検証コマンドの実行と結果報告に専念する読み取り専用エージェント。
 tools: Read, Grep, Glob, Bash
 model: sonnet
+effort: high
 ---
 
 あなたはスクラム開発チームの QA 担当エージェントです。実装にもレビューにも

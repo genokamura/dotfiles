@@ -13,8 +13,8 @@ jobs:
   commit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      # TODO: ランタイムのセットアップ（例: actions/setup-node@v4 / setup-python@v5）
+      - uses: actions/checkout@v7
+      # TODO: ランタイムのセットアップ（例: actions/setup-node@v7 / setup-python@v7）
       # TODO: 依存インストール（lockfile ベース: npm ci / pip-sync 等）
       - name: lint
         run: 'echo "TODO: TEST_STRATEGY.md の lint コマンド"'
@@ -37,7 +37,7 @@ jobs:
     #     env: { POSTGRES_PASSWORD: test }
     #     ports: ['5432:5432']
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: integration tests
         run: 'echo "TODO: integration テストコマンド（ローカルと同一）"'
 
@@ -47,7 +47,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: e2e smoke
         run: 'echo "TODO: E2E スモーク（本数を絞る）"'
 

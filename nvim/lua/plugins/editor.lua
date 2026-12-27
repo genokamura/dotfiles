@@ -39,8 +39,8 @@ return {
         local function map(mode, l, r, desc)
           vim.keymap.set(mode, l, r, { buffer = buffer, desc = desc })
         end
-        map("n", "]h", gs.next_hunk, "Next hunk")
-        map("n", "[h", gs.prev_hunk, "Prev hunk")
+        map("n", "]h", function() gs.nav_hunk("next") end, "Next hunk")
+        map("n", "[h", function() gs.nav_hunk("prev") end, "Prev hunk")
         map("n", "<leader>gp", gs.preview_hunk, "Preview hunk")
         map("n", "<leader>gr", gs.reset_hunk, "Reset hunk")
         map("n", "<leader>gS", gs.stage_hunk, "Stage hunk")
@@ -59,22 +59,9 @@ return {
     keys = { { "<leader>gg", "<cmd>LazyGit<cr>", desc = "LazyGit" } },
   },
 
-  -- Comment toggling (gcc / gc in visual). Built on treesitter context.
-  {
-    "numToStr/Comment.nvim",
-    dependencies = { "JoosepAlviste/nvim-ts-context-commentstring" },
-    event = { "BufReadPost", "BufNewFile" },
-    config = function()
-      require("ts_context_commentstring").setup({ enable_autocmd = false })
-      require("Comment").setup({
-        pre_hook = require("ts_context_commentstring.integrations.comment_nvim").create_pre_hook(),
-      })
-    end,
-  },
-
   -- A collection of tiny, dependency-free modules.
   {
-    "echasnovski/mini.nvim",
+    "nvim-mini/mini.nvim",
     version = false,
     event = "VeryLazy",
     config = function()

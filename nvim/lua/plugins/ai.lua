@@ -40,7 +40,7 @@ return {
       },
       diff_opts = {
         auto_close_on_accept = true,
-        vertical_split = true,
+        layout = "vertical",
       },
     },
   },

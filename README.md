@@ -33,8 +33,8 @@ bash <(curl -fsSL https://raw.githubusercontent.com/genokamura/dotfiles/main/ins
 インストーラが行うこと（冪等・再実行可）:
 
 1. リポジトリを `~/.dotfiles` に clone
-2. システムパッケージ（git, zsh, tmux, ripgrep, fd, fzf ...）を apt で導入
-3. 最新安定版 Neovim / Node.js v22（fnm 経由）/ starship / zsh プラグイン /（WSL なら）win32yank を導入
+2. システムパッケージ（git, zsh, tmux, ripgrep, fd, fzf, delta ...）を apt で導入
+3. 最新安定版 Neovim / tree-sitter CLI / Node.js v22（fnm 経由）/ starship / zsh プラグイン /（WSL なら）win32yank を導入
 4. 設定ファイルをシンボリックリンク（既存ファイルは `~/.dotfiles-backup/<時刻>/` へ退避）
 5. デフォルトシェルを zsh に変更
 
@@ -48,9 +48,9 @@ nvim       # 初回起動でプラグインが自動インストールされる
 さらに必要に応じて:
 
 ```bash
-# git の identity（リポジトリには含めていない）
-git config --global user.name  "Your Name"
-git config --global user.email "you@example.com"
+# git の identity（~/.gitconfig はリポジトリへのリンクなので、--global ではなくローカルファイルに書く）
+git config --file ~/.gitconfig.local user.name  "Your Name"
+git config --file ~/.gitconfig.local user.email "you@example.com"
 ```
 
 Neovim 内での初回セットアップ: `:Copilot auth`（Copilot を使う場合）。

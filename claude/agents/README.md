@@ -1,6 +1,6 @@
 # agents/ — カスタムサブエージェント定義（~/.claude/agents/ にリンク）
 
-1ファイル = 1エージェント。frontmatter で name / description / tools / model を
+1ファイル = 1エージェント。frontmatter で name / description / tools / model / effort を
 指定し、本文がそのエージェントのシステムプロンプトになる。
 
 ## スクラム開発チーム（/sprint-run が使用）
@@ -12,7 +12,7 @@
 | qa-verifier | ゲート・受入基準の実行検証 | 読み取り+Bash | 実行結果のみを根拠に判定 |
 
 - 調停プロトコルは `../skills/scrum/agent-team.md` を参照。
-- `model: sonnet` を既定にしている（コーディングで Opus 級品質・約6割コスト）。
+- `model: sonnet` を既定にしている（速度と品質の釣り合いがよく、単価は Opus の半分）。
   ディスパッチ時のモデル上書き（機械的タスク→Haiku、critical/大規模横断/
   フレーク切り分け→Opus、差し戻し上限後の Opus リトライ）は agent-team.md の
   **モデル選択ポリシー**に従う。frontmatter を書き換えるのではなく、
