@@ -140,6 +140,7 @@ LLM の能力差を補償します。**Done の判定は常に人間**が行い�
 | アーキテクチャ上の決定を記録したい | `/adr` |
 | 作業を中断した / セッションを再開した | `/standup` |
 | エージェントチームにスプリントを消化させたい | `/sprint-run` |
+| Codex / Gemini にも見てもらいながら高品質に実装したい | `/trio <タスク>` |
 | 新しいプロセスハーネス自体を作りたい | `/harness-design <テーマ>` |
 
 ### 典型フロー
@@ -190,6 +191,17 @@ LLM の能力差を補償します。**Done の判定は常に人間**が行い�
 - **中断に強い**: SPRINT.md のタスクボードが唯一の正。いつ中断しても `/standup` で再開
 - 詳細: `claude/skills/scrum/agent-team.md`
 
+### 3モデル協働（/trio）
+
+Claude Code をホスト、Codex CLI と Antigravity CLI（`agy` / Gemini）をゲストとして組み合わせるモードです。
+
+- **役割**: ゲストは独立した視点で候補（計画・指摘・機械的な実装）を出し、Claude が実行で再現できたものだけを採用する
+- **隔離**: ゲストには使い捨て worktree の複製だけを渡す。作業ツリー・index・ブランチは変わらない
+- **証跡**: レビューは内容のハッシュに紐づく。レビュー後にコードを変えると `status` が未レビューに戻る
+- **送信前の検査**: 秘密情報らしいファイルや文字列があれば、何も送らずに止まる
+- **前提**: `codex login` と `agy` のログイン。コードは OpenAI / Google に送信される
+- 詳細: `claude/skills/trio/SKILL.md`、プロンプトの根拠: `claude/skills/trio/references/prompting.md`
+
 ### コマンド一覧
 
 | カテゴリ | コマンド | 一言で |
@@ -198,6 +210,7 @@ LLM の能力差を補償します。**Done の判定は常に人間**が行い�
 | ウォーターフォール | `/wf-init` `/wf-gate` `/wf-status` | 立ち上げ / 工程ゲート / 現在地 |
 | テスト・CI | `/test-design` `/tdd` `/test-audit` `/pipeline-init` | テスト設計 / TDD実装 / テスト監査 / CI構築 |
 | 品質・記録 | `/preflight` `/adr` | コミット前チェック / 設計判断の記録 |
+| 3モデル協働 | `/trio` | Codex・Gemini による計画・レビュー・委譲実装 |
 | メタ | `/harness-design` | ハーネス自体の設計・拡張 |
 | その他 | `/explain-ja` | コードの日本語解説 |
 
@@ -208,6 +221,7 @@ LLM の能力差を補償します。**Done の判定は常に人間**が行い�
 | `eng-core` | 共通規律: TDD・検証ゲート・ADR・セキュリティ（STRIDE簡易）・preflight・誠実性ルール | 実装/修正タスク・コミット前 |
 | `tdd-cicd` | 古典学派TDD（状態検証・sociable test・モック境界）と CI/CD（ローカル=CIパリティ・ステージ分割・ラチェット・フレーク隔離）。プロジェクト決定は `docs/TEST_STRATEGY.md` へ | テスト・パイプラインを扱うとき |
 | `scrum` | バックログ（INVEST・Given/When/Then）・スプリント・DoR/DoD・エージェントチーム調停 | `docs/PRODUCT_BACKLOG.md` があるリポジトリ |
+| `trio` | Codex / Gemini をゲストに呼ぶ手順と、指摘の裁定規律 | 複数ファイルの変更・セカンドオピニオンが欲しいとき |
 | `waterfall` | フェーズゲート・トレーサビリティ・変更管理 | `docs/PROJECT_STATUS.md` があるリポジトリ |
 
 ### 資産の管理と拡張
