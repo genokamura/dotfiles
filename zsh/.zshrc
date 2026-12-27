@@ -123,7 +123,3 @@ if command -v starship >/dev/null 2>&1; then
   eval "$(starship init zsh)"
 fi
 export PATH="$HOME/llama.cpp/build/bin:$PATH"
-
-
-# Added by Antigravity CLI installer
-export PATH="/home/genok/.local/bin:$PATH"
