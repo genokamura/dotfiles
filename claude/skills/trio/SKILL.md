@@ -88,7 +88,8 @@ Verification: <コマンド>
 |---|---|
 | `possible secrets` | ファイルを見る。本物なら ignore する。無害と確かめたときだけ `--allow-secret PATH` |
 | `changes inside nested repositories` | submodule 側で別にレビューし、済んだら `--skip-nested PATH` を付ける（`status` にも） |
-| `local edits hidden from git` | 止まらない。assume-unchanged / skip-worktree の編集は対象外なので、報告に書く |
+| `local edits hidden from git` | 止まらない。assume-unchanged / skip-worktree のファイルは index の版で扱い、手元の編集は対象外なので、報告に書く |
+| `is inside this repository` | trio の記録先を git で ignore するか、表示された変数でリポジトリの外を指す |
 | `the diff has N bytes` | 変更を分割する |
 | `FAILED: ...` | `logs:` の `stderr.txt` を見る。同じコマンドの再実行は失敗した席だけを呼ぶ。利用枠・認証エラーなら再実行せずユーザーに伝える |
 

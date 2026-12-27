@@ -340,10 +340,25 @@ class TrioTest(unittest.TestCase):
         self.commit()
         (self.repo / "a.txt").write_text("two\n")
         self.review("--seats", "codex")
-        for record in (self.tmp / "state").rglob("record.json"):
-            record.write_text("{")
-        p = self.trio("status", "--seats", "codex")
-        self.assertEqual((p.returncode, p.stderr), (1, ""))
+        for damage in ("{", "{}", "[]"):
+            with self.subTest(damage=damage):
+                for record in (self.tmp / "state").rglob("record.json"):
+                    record.write_text(damage)
+                p = self.trio("status", "--seats", "codex")
+                self.assertEqual((p.returncode, p.stderr), (1, ""))
+
+    def test_own_files_never_land_in_the_work_tree(self):
+        self.commit()
+        (self.repo / "a.txt").write_text("two\n")
+        for var in ("XDG_STATE_HOME", "XDG_CACHE_HOME"):
+            with self.subTest(var=var):
+                p = self.review(**{var: str(self.repo / "own")})
+                self.assertNotEqual(p.returncode, 0)
+                self.assertIn(var, p.stderr)
+                self.assertFalse((self.repo / "own").exists())
+        self.assertEqual(self.calls(), [])
+        (self.repo / ".gitignore").write_text("own/\n")
+        self.assertEqual(self.review(XDG_STATE_HOME=str(self.repo / "own")).returncode, 0)
 
     def test_secret_in_the_brief_stops(self):
         self.commit()
@@ -478,6 +493,19 @@ class TrioTest(unittest.TestCase):
         self.assertEqual((self.repo / "built.txt").read_text(), "built\n")
         self.assertEqual((self.repo / "bin.dat").read_bytes(), bytes(range(256)))
         self.assertEqual((self.repo / "a.txt").read_text(), "wip\n")
+
+    def test_build_can_replace_a_link_that_leaves_the_repository(self):
+        for name in ("built.txt", "bin.dat", "other"):
+            (self.repo / name).symlink_to("/etc/hostname")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "links")
+        p = self.trio("build", "--brief", str(self.brief), FAKE_CODEX="build")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        patch = next(l.split(": ", 1)[1] for l in p.stdout.splitlines() if l.startswith("patch: "))
+        self.git("apply", patch)
+        self.assertEqual((self.repo / "built.txt").read_text(), "built\n")
+        self.assertFalse((self.repo / "built.txt").is_symlink())
+        self.assertEqual(os.readlink(self.repo / "other"), "/etc/hostname")
 
     def test_failed_build_does_not_offer_its_patch_as_complete(self):
         self.commit()

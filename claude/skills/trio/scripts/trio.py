@@ -81,7 +81,13 @@ def repo_root(path):
     root = git(path, "rev-parse", "--show-toplevel", check=False)
     if not root:
         raise Stop(f"{path} is not inside a git work tree")
-    return Path(root)
+    root = Path(root)
+    for var, default in (("XDG_STATE_HOME", ".local/state"), ("XDG_CACHE_HOME", ".cache")):
+        own = home(var, default).resolve()
+        if own.is_relative_to(root.resolve()) and not git(root, "check-ignore", str(own / "x"), check=False):
+            raise Stop(f"{own} is inside this repository, so trio's own files would become part of it; "
+                       f"ignore it in git, or set {var} to a folder outside")
+    return root
 
 
 def tree_entries(repo, tree):
@@ -141,7 +147,7 @@ def check_nested(repo, tree, base_tree, skip):
 
 
 def note_hidden(repo):
-    """assume-unchanged / skip-worktree files count as their committed version. Say so."""
+    """assume-unchanged / skip-worktree files count as the version in the index. Say so."""
     hidden = [rec[2:] for rec in git(repo, "ls-files", "-vz").split("\0") if rec and (rec[0].islower() or rec[0] == "S")]
     if hidden:
         print(f"trio: note: local edits hidden from git are not covered: {', '.join(hidden[:10])}"
@@ -165,9 +171,9 @@ def check_secrets(repo, tree, base_tree, brief, allowed):
                    + "\nignore the file in git, or pass --allow-secret PATH if it is harmless")
 
 
-def diff(repo, old, new, *extra, env=None):
+def diff(repo, old, new, *extra, paths=(), env=None):
     return git(repo, "-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false", "diff", "--no-color",
-               "--no-ext-diff", "--no-textconv", "--submodule=short", *extra, old, new, env=env, binary=True)
+               "--no-ext-diff", "--no-textconv", "--submodule=short", *extra, old, new, "--", *paths, env=env, binary=True)
 
 
 class Worktree:
@@ -185,10 +191,12 @@ class Worktree:
         self.tmp.mkdir(parents=True)
         try:
             git(self.repo, "worktree", "add", "-q", "--detach", str(self.path), commit)
+            self.removed_links = []
             for path, (mode, _) in tree_entries(self.repo, self.tree).items():
                 link = self.path / path
                 if mode == "120000" and link.is_symlink() and not link.resolve().is_relative_to(self.path.resolve()):
                     link.unlink()
+                    self.removed_links.append(path)
             # Fixed before the guest runs, so that a replaced .git file cannot redirect our own git calls.
             self.git_env = {"GIT_DIR": git(self.path, "rev-parse", "--absolute-git-dir"), "GIT_WORK_TREE": str(self.path)}
         except BaseException:
@@ -424,8 +432,10 @@ def find_review(repo, seat, tree, base_tree, brief_id=None):
             r = json.loads(path.read_text())
         except ValueError:
             continue
-        same = (r["tree"], r["base_tree"], r["problem"]) == (tree, base_tree, None)
-        if same and (brief_id is None or (r["brief_id"], r["model"]) == (brief_id, SEATS[seat]["model"])):
+        want = {"tree": tree, "base_tree": base_tree, "problem": None}
+        if brief_id is not None:
+            want |= {"brief_id": brief_id, "model": SEATS[seat]["model"]}
+        if isinstance(r, dict) and all(k in r and r[k] == v for k, v in want.items()):
             return r
     return None
 
@@ -526,11 +536,14 @@ def cmd_build(args):
     run = new_run(repo, "build")
     (run / "brief.md").write_text(brief)
     with Worktree(repo, tree, commit, f"{run.name}-codex") as wt:
-        start = snapshot(wt.path)  # links that leave the repository are missing from the copy
         r = call("codex", "build", brief, "", wt, run, args.timeout)
         (run / "codex" / "record.json").write_text(json.dumps(r, indent=1))
         show([r])
-        patch = diff(wt.path, start, snapshot(wt.path, wt.git_env), "--binary", env=wt.git_env)
+        end = snapshot(wt.path, wt.git_env)
+        # Links that leave the repository were taken out of the copy; only a guest's replacement is a change.
+        present = tree_entries(repo, end)
+        kept = [p for p in wt.removed_links if not any(e == p or e.startswith(p + "/") for e in present)]
+        patch = diff(wt.path, tree, end, "--binary", paths=[".", *(f":(exclude,literal){p}" for p in kept)], env=wt.git_env)
     if patch:
         (run / "build.patch").write_bytes(patch)
         print(f"{'incomplete patch' if r['problem'] else 'patch'}: {run / 'build.patch'}")
