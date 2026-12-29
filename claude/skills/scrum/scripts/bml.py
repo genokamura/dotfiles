@@ -8,8 +8,10 @@ import argparse
 import re
 import sys
 from collections import Counter, defaultdict
+from collections.abc import Callable, Mapping
 from datetime import date
 from pathlib import Path
+from typing import NamedTuple
 
 ACTIVE = ("実行中", "測定中")
 STATES = ("計画", "実行中", "測定中", "判定済み")
@@ -17,13 +19,24 @@ VERDICTS = ("続ける", "変える", "やめる")
 EVIDENCE = ("観測", "聞いた", "推測")
 PRB_STATES = ("取り組み中", "解決", "見送り")
 PRB_FIELDS = ("誰が・いつ", "困りごと", "今のしのぎ方", "根拠", "目指す変化")
-TO_START = ("課題", "仮説", "学びたいこと", "測り方", "現在値", "続ける条件", "やめる条件", "やること", "開始日", "確認日")
+TO_START = ("課題", "仮説", "学びたいこと", "測り方", "現在値", "続ける条件", "やめる条件",
+            "やること", "開始日", "確認日")
 TO_JUDGE = ("結果", "判定", "判定日", "学び", "次")
 
 
-def parse(path, prefix, bad=None):
-    """[(id, name, {field: value})]. A value that is only a （placeholder） counts as empty."""
-    items, field, fenced = [], None, False
+class Item(NamedTuple):
+    ident: str
+    name: str
+    fields: dict[str, str]
+
+
+Report = Callable[[str, str], None]  # (who, what is wrong)
+
+
+def parse(path: Path, prefix: str, bad: Report) -> list[Item]:
+    """The PREFIX-xxx entries of a file. A value that is only a （placeholder） counts as empty."""
+    items: list[Item | None] = []  # None: a heading that is not an entry
+    field, fenced = "", False
     for line in path.read_text().splitlines():
         if line.startswith("```"):
             fenced = not fenced
@@ -31,29 +44,29 @@ def parse(path, prefix, bad=None):
             continue
         if line.startswith("##"):  # a single # may be a comment in pasted output
             m = re.match(rf"### ({prefix}-\d+)[:：] *(.*)", line)
-            if not m and bad and re.match(rf"#+ *{prefix}[-_ ]?(\d|X+\b)", line, re.I):
+            if not m and re.match(rf"#+ *{prefix}[-_ ]?(\d|X+\b)", line, re.I):
                 bad(f"「{line}」", f"見出しを読めない。「### {prefix}-001: 名前」の形で書く")
-            items.append((m[1], m[2], {}) if m else None)
-            field = None
-        elif items and items[-1]:
-            fields = items[-1][2]
+            items.append(Item(m[1], m[2], {}) if m else None)
+            field = ""
+        elif items and (item := items[-1]):
+            fields = item.fields
             m = re.match(r"- \*\*(.+?)\*\*[:：] *(.*)", line)
             if m:
                 field = m[1]
-                if bad and field in fields:
-                    bad(items[-1][0], f"{field}が2回書かれている")
+                if field in fields:
+                    bad(item.ident, f"{field}が2回書かれている")
                 fields[field] = m[2].strip()
             elif field and line.startswith("  ") and line.strip():
                 fields[field] = f"{fields[field]} {line.strip()}".strip()
-    items = [i for i in items if i]
-    for _, _, fields in items:
-        for k, v in fields.items():
+    entries = [i for i in items if i]
+    for entry in entries:
+        for k, v in entry.fields.items():
             if re.fullmatch(r"（([^（）]|（[^（）]*）)*）", v):
-                fields[k] = ""
-    return items
+                entry.fields[k] = ""
+    return entries
 
 
-def day(text):
+def day(text: str) -> date | None:
     """The date a value starts with; a note in （） may follow it."""
     m = re.fullmatch(r"(\d{4}-\d\d-\d\d)( *（.*）)?", text)
     try:
@@ -62,7 +75,7 @@ def day(text):
         return None
 
 
-def check_problem(prb, f, started, bad):
+def check_problem(prb: str, f: Mapping[str, str], started: bool, bad: Report) -> None:
     if f.get("状態") not in PRB_STATES:
         bad(prb, f"状態は {' / '.join(PRB_STATES)} のどれか（いまは「{f.get('状態', '')}」）")
     missing = [k for k in PRB_FIELDS if not f.get(k)]
@@ -72,17 +85,18 @@ def check_problem(prb, f, started, bad):
         bad(prb, f"根拠は {' / '.join(EVIDENCE)} のどれかで始める")
 
 
-def check_bet(bet, f, prb_states, known, bad):
+def check_bet(bet: str, f: Mapping[str, str], prb_states: Mapping[str, str], known: set[str], bad: Report) -> None:
     state = f.get("状態", "")
     if state not in STATES:
-        return bad(bet, f"状態は {' / '.join(STATES)} のどれか（いまは「{state}」）")
+        bad(bet, f"状態は {' / '.join(STATES)} のどれか（いまは「{state}」）")
+        return
     needed = () if state == "計画" else TO_START + (TO_JUDGE if state == "判定済み" else ())
     missing = [k for k in needed if not f.get(k)]
     if missing:
         bad(bet, f"{state}なのに未記入: {', '.join(missing)}")
     if f.get("課題") and f["課題"] not in prb_states:
         bad(bet, f"課題「{f['課題']}」がない。PRB-xxx を1つ書く")
-    if state in ACTIVE and prb_states.get(f.get("課題")) in ("解決", "見送り"):
+    if state in ACTIVE and prb_states.get(f.get("課題", "")) in ("解決", "見送り"):
         bad(bet, f"{state}なのに、課題 {f['課題']} は「{prb_states[f['課題']]}」")
     early = [k for k in ("結果", "判定", "判定日") if f.get(k)]
     if state != "判定済み" and early:
@@ -92,7 +106,7 @@ def check_bet(bet, f, prb_states, known, bad):
             bad(bet, f"{k}「{f[k]}」は YYYY-MM-DD で書く")
     start = day(f.get("開始日", ""))
     for k in ("確認日", "判定日"):
-        if start and day(f.get(k, "")) and day(f[k]) < start:
+        if start and (later := day(f.get(k, ""))) and later < start:
             bad(bet, f"{k}が開始日より前")
     if f.get("判定") and f["判定"] not in VERDICTS:
         bad(bet, f"判定は {' / '.join(VERDICTS)} のどれか")
@@ -106,7 +120,7 @@ def check_bet(bet, f, prb_states, known, bad):
         bad(bet, "判定が「変える」なら、次に BET か PRB を書く")
 
 
-def main():
+def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("repo", nargs="?", default=".")
     ap.add_argument("--today", type=date.fromisoformat, default=date.today())
@@ -116,15 +130,19 @@ def main():
         print(f"{value} がない。/value で課題と仮説から始める", file=sys.stderr)
         return 2
 
-    problems, notes = [], []
-    bad = lambda who, text: problems.append(f"不備 {who}: {text}")
+    problems: list[str] = []
+    notes: list[str] = []
+
+    def bad(who: str, text: str) -> None:
+        problems.append(f"不備 {who}: {text}")
+
     prbs, bets = parse(value, "PRB", bad), parse(value, "BET", bad)
     known = {i for i, _, _ in prbs + bets}
     for ident, n in Counter(i for i, _, _ in prbs + bets).items():
         if n > 1:
             bad(ident, "ID が重複")
 
-    prb_states = {i: f.get("状態") for i, _, f in prbs}
+    prb_states = {i: f.get("状態", "") for i, _, f in prbs}
     started = {f.get("課題") for _, _, f in bets if f.get("状態") in STATES[1:]}
     for prb, _, f in prbs:
         check_problem(prb, f, prb in started, bad)
@@ -132,11 +150,14 @@ def main():
         if kind.startswith("推測") and f.get("状態") == "取り組み中":
             notes.append(f"注意 {prb}: 根拠が推測だけ。最初の仮説は、課題が本当にあるかを確かめる小さなものにする")
 
-    active, days, verdicts = defaultdict(list), [], Counter()
+    active: dict[str, list[str]] = defaultdict(list)
+    days: list[int] = []
+    verdicts: Counter[str] = Counter()
     print("ループ:")
     for bet, name, f in bets:
         check_bet(bet, f, prb_states, known, bad)
-        state, start, check, end = f.get("状態", ""), *(day(f.get(k, "")) for k in ("開始日", "確認日", "判定日"))
+        state = f.get("状態", "")
+        start, check, end = (day(f.get(k, "")) for k in ("開始日", "確認日", "判定日"))
         line = f"  {bet} {name} [{state}]"
         if state in ACTIVE:
             active[f.get("課題", "")].append(bet)
