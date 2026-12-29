@@ -240,6 +240,8 @@ Claude Code をホスト、Codex CLI と Antigravity CLI（`agy` / Gemini）を�
 - **定型プロンプト追加**: `claude/commands/<name>.md` → `/<name>` で呼べる
 - **Skill 追加**: `claude/skills/<name>/SKILL.md`（description に「いつ使うか」を具体的に）
 - **ハーネスの拡張は `/harness-design <テーマ>`** — 要求明確化 → 最新知見調査 → 設計合意 → 実装 → 検証 → push → 改善ループ定義、を設計原則チェックリスト付きで実行
+- **変更したら `./check.sh`** — 構文・型（mypy strict）・リンター・テスト・文書の参照切れを一度に検査する。CI も同じスクリプトを実行する。
+  検査ツールは `~/.cache/dotfiles-check` に入り、システムには入れない
 - **settings.json** は権限設定の上書き事故を防ぐため自動リンクしません。使う場合: `cp ~/.dotfiles/claude/settings.json.example ~/.claude/settings.json`
 
 ## カスタマイズ

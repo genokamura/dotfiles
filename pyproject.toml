@@ -1,0 +1,15 @@
+# Settings for ./check.sh. The scripts themselves use only the standard library.
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "C4", "RET", "RUF", "SIM", "UP"]
+ignore = ["RUF001", "RUF002", "RUF003"]  # full-width characters are normal in Japanese text
+
+[tool.ruff.lint.per-file-ignores]
+"claude/**/tests/*" = ["E501"]  # tables of test data read better on one line
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
