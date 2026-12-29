@@ -130,6 +130,8 @@ LLM の能力差を補償します。**Done の判定は常に人間**が行い�
 
 | やりたいこと | 最初に打つコマンド |
 |--------------|-------------------|
+| 困りごとを解決したい（作るかどうかも含めて） | `/value <困りごと>` |
+| 作ったものが役に立ったか確かめたい | `/learn` |
 | 新しいプロダクトを反復的に作りたい | `/scrum-init` |
 | 仕様が固い開発を工程管理したい（要件→設計→実装→テスト） | `/wf-init` |
 | リポジトリに CI/CD とテスト基盤を敷きたい | `/pipeline-init` |
@@ -148,13 +150,19 @@ LLM の能力差を補償します。**Done の判定は常に人間**が行い�
 **① スクラムで新規開発**（あなた = プロダクトオーナー）:
 
 ```
-/scrum-init          バックログ初期化・最初のストーリー起票（受入基準は Given/When/Then）
+/value               課題 → 案の比較（作らない案も）→ 測り方と判定条件つきの仮説
+/scrum-init          仮説を確かめる最小のストーリーを起票（受入基準は Given/When/Then）
 /pipeline-init       CI とローカル検証ゲートを先に敷く（最初のスプリント推奨）
 /sprint-plan         ゴール設定 → PBI 選択 → タスク分解
 /sprint-run          エージェントチームが消化（下記）— または自分で /tdd を回す
 /standup             進捗確認・中断からの再開（いつでも）
-/sprint-end          受入基準を実検証 → あなたが受入判定 → レトロ
+/sprint-end          受入判定（作れたか）→ 仮説の判定（効いたか）→ レトロ
+/learn               確認日に測定 → 続ける / 変える / やめる → 次の仮説へ
 ```
+
+回しているのは **BML（Build-Measure-Learn）ループ**です。課題・仮説・判定は `docs/VALUE.md` に残り、
+`claude/skills/scrum/scripts/bml.py` が確認日の過ぎた仮説と書き漏れを知らせます。
+コードを書かずに解決するなら `/value` と `/learn` だけで1周できます。詳細: `claude/skills/scrum/bml.md`
 
 **② ウォーターフォールで工程管理**:
 
@@ -206,6 +214,7 @@ Claude Code をホスト、Codex CLI と Antigravity CLI（`agy` / Gemini）を�
 
 | カテゴリ | コマンド | 一言で |
 |----------|----------|--------|
+| 価値・仮説 | `/value` `/learn` | 課題と仮説を決める / 測って判定する |
 | スクラム | `/scrum-init` `/sprint-plan` `/sprint-run` `/standup` `/sprint-end` | 立ち上げ / 計画 / エージェント実行 / デイリー / レビュー&レトロ |
 | ウォーターフォール | `/wf-init` `/wf-gate` `/wf-status` | 立ち上げ / 工程ゲート / 現在地 |
 | テスト・CI | `/test-design` `/tdd` `/test-audit` `/pipeline-init` | テスト設計 / TDD実装 / テスト監査 / CI構築 |
@@ -220,7 +229,7 @@ Claude Code をホスト、Codex CLI と Antigravity CLI（`agy` / Gemini）を�
 |-------|------|-------------|
 | `eng-core` | 共通規律: TDD・検証ゲート・ADR・セキュリティ（STRIDE簡易）・preflight・誠実性ルール | 実装/修正タスク・コミット前 |
 | `tdd-cicd` | 古典学派TDD（状態検証・sociable test・モック境界）と CI/CD（ローカル=CIパリティ・ステージ分割・ラチェット・フレーク隔離）。プロジェクト決定は `docs/TEST_STRATEGY.md` へ | テスト・パイプラインを扱うとき |
-| `scrum` | バックログ（INVEST・Given/When/Then）・スプリント・DoR/DoD・エージェントチーム調停 | `docs/PRODUCT_BACKLOG.md` があるリポジトリ |
+| `scrum` | 課題と仮説の BML ループ・バックログ（INVEST・Given/When/Then）・スプリント・DoR/DoD・エージェントチーム調停 | `docs/VALUE.md` か `docs/PRODUCT_BACKLOG.md` があるリポジトリ |
 | `trio` | Codex / Gemini をゲストに呼ぶ手順と、指摘の裁定規律 | 複数ファイルの変更・セカンドオピニオンが欲しいとき |
 | `waterfall` | フェーズゲート・トレーサビリティ・変更管理 | `docs/PROJECT_STATUS.md` があるリポジトリ |
 
