@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests for bml.py. Run: python3 claude/skills/scrum/tests/test_bml.py"""
+import json
 import subprocess
 import sys
 import tempfile
@@ -33,6 +34,15 @@ class BmlTest(unittest.TestCase):
     def call(self, today: str = "2026-01-05") -> subprocess.CompletedProcess[str]:
         return subprocess.run([sys.executable, str(SKILL / "scripts/bml.py"), "--today", today, str(self.docs.parent)],
                               capture_output=True, text=True)
+
+    def hook(self, *items: str, today: str, start: Path | None = None) -> str:
+        """The message the session start hook shows; empty if it stays silent."""
+        if items:
+            (self.docs / "VALUE.md").write_text("# v\n\n" + "".join(items))
+        p = subprocess.run([sys.executable, str(SKILL / "scripts/bml.py"), "--hook", "--today", today,
+                            str(start or self.docs.parent)], capture_output=True, text=True)
+        self.assertEqual((p.returncode, p.stderr), (0, ""))
+        return str(json.loads(p.stdout)["systemMessage"]) if p.stdout else ""
 
     def assertProblem(self, p: subprocess.CompletedProcess[str], *words: str) -> None:
         self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
@@ -205,6 +215,40 @@ class BmlTest(unittest.TestCase):
         p = self.run_bml(item("PRB-001", PRB), bet, fenced)
         self.assertEqual(p.returncode, 0, p.stdout)
         self.assertNotIn("BET-099", p.stdout)
+
+    # --- session start hook ------------------------------------------------------
+
+    def test_hook_names_only_the_loops_that_are_due(self) -> None:
+        text = self.hook(item("PRB-001", PRB), item("BET-001", BET), item("BET-002", {**BET, "確認日": "2026-01-20"}),
+                         item("BET-003", DONE), item("BET-004", {**BET, "状態": "計画"}), today="2026-01-12")
+        self.assertIn("BET-001 name: 確認日 2026-01-10 から2日", text)
+        self.assertIn("/learn BET-001", text)
+        for other in ("BET-002", "BET-003", "BET-004"):
+            self.assertNotIn(other, text)
+
+    def test_hook_speaks_on_the_day_itself(self) -> None:
+        bet = item("BET-001", BET)
+        self.assertEqual(self.hook(bet, today="2026-01-09"), "")
+        self.assertIn("BET-001", self.hook(bet, today="2026-01-10"))
+
+    def test_hook_reports_a_running_loop_that_could_never_become_due(self) -> None:
+        for check in ("", "来週"):
+            with self.subTest(check=check):
+                self.assertIn("確認日が読めない", self.hook(item("BET-001", {**BET, "確認日": check}), today="2026-01-05"))
+
+    def test_hook_is_silent_without_a_value_file(self) -> None:
+        self.assertEqual(self.hook(today="2026-01-12"), "")
+
+    def test_hook_works_from_a_subfolder_but_stays_inside_the_repository(self) -> None:
+        inner = self.docs.parent / "src/deep"
+        inner.mkdir(parents=True)
+        self.assertIn("BET-001", self.hook(item("BET-001", BET), today="2026-01-12", start=inner))
+        (inner / ".git").mkdir()
+        self.assertEqual(self.hook(today="2026-01-12", start=inner), "")
+
+    def test_hook_strips_control_characters(self) -> None:
+        text = self.hook(item("BET-001", BET).replace("name", "a\x1b[2Jb"), today="2026-01-12")
+        self.assertIn("BET-001 a[2Jb:", text)
 
 
 if __name__ == "__main__":

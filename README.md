@@ -162,6 +162,8 @@ LLM の能力差を補償します。**Done の判定は常に人間**が行い�
 
 回しているのは **BML（Build-Measure-Learn）ループ**です。課題・仮説・判定は `docs/VALUE.md` に残り、
 `claude/skills/scrum/scripts/bml.py` が確認日の過ぎた仮説と書き漏れを知らせます。
+`claude/settings.json.example` の SessionStart フックを `~/.claude/settings.json` に入れると、Claude Code の起動・再開時にも
+判定待ちの仮説を表示します。リポジトリを開かない間は表示されないので、確実に気づきたい確認日はカレンダーにも入れます。
 コードを書かずに解決するなら `/value` と `/learn` だけで1周できます。詳細: `claude/skills/scrum/bml.md`
 
 **② ウォーターフォールで工程管理**:

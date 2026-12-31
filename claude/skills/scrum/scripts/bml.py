@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Show the Build-Measure-Learn loops of docs/VALUE.md and what keeps them from closing.
 
-Usage: python3 bml.py [--today YYYY-MM-DD] [REPO]
+Usage: python3 bml.py [--hook] [--today YYYY-MM-DD] [REPO]
+--hook prints only the loops that are due, as the JSON a Claude Code hook shows to the user, and always exits 0.
 Exit: 0 = consistent (loops may still be due), 1 = something is missing or contradictory, 2 = no VALUE.md.
 """
 import argparse
+import json
 import re
 import sys
 from collections import Counter, defaultdict
@@ -120,11 +122,35 @@ def check_bet(bet: str, f: Mapping[str, str], prb_states: Mapping[str, str], kno
         bad(bet, "判定が「変える」なら、次に BET か PRB を書く")
 
 
+def show_due(start: Path, today: date) -> None:
+    """Tell the user which running loops wait for a verdict. Silent if there are none."""
+    for folder in (start.resolve(), *start.resolve().parents):
+        value = folder / "docs/VALUE.md"
+        if value.exists() or (folder / ".git").exists():
+            break
+    if not value.exists():
+        return
+    due = []
+    for bet, name, f in parse(value, "BET", lambda *_: None):
+        check = day(f.get("確認日", ""))
+        if f.get("状態") not in ACTIVE or (check and today < check):
+            continue
+        since = f"確認日 {check} から{(today - check).days}日" if check else "確認日が読めない"
+        label = "".join(c for c in name if c.isprintable())
+        due.append(f"  {bet} {label}: {since}。/learn {bet}")
+    if due:
+        print(json.dumps({"systemMessage": "\n".join(["判定待ちの仮説があります（docs/VALUE.md）", *due])}))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("repo", nargs="?", default=".")
     ap.add_argument("--today", type=date.fromisoformat, default=date.today())
+    ap.add_argument("--hook", action="store_true")
     args = ap.parse_args()
+    if args.hook:
+        show_due(Path(args.repo), args.today)
+        return 0
     value, backlog = Path(args.repo, "docs/VALUE.md"), Path(args.repo, "docs/PRODUCT_BACKLOG.md")
     if not value.exists():
         print(f"{value} がない。/value で課題と仮説から始める", file=sys.stderr)
