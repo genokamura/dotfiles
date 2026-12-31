@@ -5,6 +5,7 @@ Run: python3 claude/skills/trio/tests/test_trio.py
 """
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -336,6 +337,23 @@ class TrioTest(unittest.TestCase):
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("codex-finding", p.stdout)
         self.assertIn("FAILED", p.stdout)
+
+    def test_worktrees_are_added_and_removed_one_at_a_time(self) -> None:
+        """git drops an empty .git/worktrees on removal, which breaks an add running at that moment."""
+        self.commit()
+        (self.repo / "a.txt").write_text("two\n")
+        log, real = self.tmp / "git.log", shutil.which("git")
+        wrapper = self.tmp / "fakes" / "git"
+        wrapper.write_text(f"""#!/bin/sh
+case "$*" in *"worktree add"*|*"worktree remove"*) ;; *) exec {real} "$@" ;; esac
+echo start >> {log}; sleep 0.2
+{real} "$@"; code=$?
+echo end >> {log}; exit $code
+""")
+        wrapper.chmod(0o755)
+        p = self.review()
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual(log.read_text().split(), ["start", "end"] * 4)
 
     def test_damaged_record_is_not_a_review(self) -> None:
         self.commit()

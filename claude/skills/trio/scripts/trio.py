@@ -11,6 +11,7 @@ Guests never see the working tree itself: each gets a disposable worktree of a
 snapshot. Records live in $XDG_STATE_HOME/trio, worktrees in $XDG_CACHE_HOME/trio.
 """
 import argparse
+import fcntl
 import hashlib
 import json
 import os
@@ -24,7 +25,7 @@ import threading
 import time
 from collections.abc import Iterable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from types import FrameType
 from typing import Any, NamedTuple, NotRequired, Self, TypedDict, cast
@@ -242,6 +243,16 @@ def diff(repo: Path, old: str, new: str, *extra: str, paths: Iterable[str] = (),
                "--no-ext-diff", "--no-textconv", "--submodule=short", *extra, old, new, "--", *paths, env=env)
 
 
+@contextmanager
+def worktree_lock() -> Iterator[None]:
+    """One add or remove at a time: git drops an empty .git/worktrees on removal, which breaks an add in progress."""
+    folder = home("XDG_CACHE_HOME", ".cache")
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / "worktree.lock").open("w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)  # released on close; also holds between runs that share this folder
+        yield
+
+
 class Worktree:
     """A disposable worktree of a snapshot, outside the repository."""
 
@@ -259,7 +270,8 @@ class Worktree:
         commit = git(self.repo, "commit-tree", self.tree, *parent, "-m", "trio snapshot", env=who)
         self.tmp.mkdir(parents=True)
         try:
-            git(self.repo, "worktree", "add", "-q", "--detach", str(self.path), commit)
+            with worktree_lock():
+                git(self.repo, "worktree", "add", "-q", "--detach", str(self.path), commit)
             for path, (mode, _) in tree_entries(self.repo, self.tree).items():
                 link = self.path / path
                 if mode == "120000" and link.is_symlink() and not link.resolve().is_relative_to(self.path.resolve()):
@@ -279,7 +291,8 @@ class Worktree:
                 for d in dirs:
                     if not os.path.islink(os.path.join(folder, d)):
                         os.chmod(os.path.join(folder, d), 0o700)
-        git(self.repo, "worktree", "remove", "--force", str(self.path), check=False)
+        with worktree_lock():
+            git(self.repo, "worktree", "remove", "--force", str(self.path), check=False)
         shutil.rmtree(self.path, ignore_errors=True)
         shutil.rmtree(self.tmp, ignore_errors=True)
 
