@@ -7,3 +7,7 @@ nvim/lazy-lock.json
 # Local, machine-specific overrides
 *.local
 .DS_Store
+
+# Written by Claude Code when it syncs the skills enabled on claude.ai
+claude/skills/synced/
+claude/skills/.trash/

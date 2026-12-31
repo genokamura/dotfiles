@@ -35,6 +35,8 @@ class HarnessTest(unittest.TestCase):
 
     def test_referenced_files_exist(self) -> None:
         for path in sorted(ROOT.rglob("*.md")):
+            if path.is_relative_to(ROOT / "skills/synced") or path.is_relative_to(ROOT / "skills/.trash"):
+                continue  # not ours
             text = path.read_text()
             targets = [ROOT / t for t in re.findall(r"~/\.claude/((?:skills|commands|agents)/[\w./-]+\.\w+)", text)]
             targets += [path.parent / t for t in re.findall(r"\]\((?!https?:|#)([\w./-]+\.\w+)(?:#[^)]*)?\)", text)]
